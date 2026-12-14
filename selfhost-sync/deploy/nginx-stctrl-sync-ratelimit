@@ -1,0 +1,17 @@
+# stctrl-sync 的限流区
+#
+# 2026-12-14 起用，同日修正一次。
+#
+# 原设 5r/s、burst 20，是照「防暴力猜令牌」想的，但同步的实际行为是
+# **每个文件一个 GET**：1337 个文件、小文件 2~3 KB 时，App 能瞬间打到几十请求每秒。
+# 结果首次全量同步 412 个请求被 503 拒掉，而服务端日志显示它们都是正常下载。
+#
+# 现在的口径：
+#   · 请求速率 100r/s、burst 200：正常同步碰不到；猜 43 字符随机令牌也毫无希望
+#     （每秒 100 次、按 2^256 的搜索空间，本来就不是可行攻击）
+#   · 并发连接 20：这一条才是防连接洪水的有效判据，顺序下载只用 1 条
+#
+# limit_req_zone / limit_conn_zone 只能写在 http 块，所以单独放 conf.d，
+# 由 sites-enabled/stctrl-sync-9447 引用。
+limit_req_zone  $binary_remote_addr zone=stctrl_sync:10m      rate=100r/s;
+limit_conn_zone $binary_remote_addr zone=stctrl_sync_conn:10m;

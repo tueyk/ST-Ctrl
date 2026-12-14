@@ -1,0 +1,23 @@
+[Unit]
+Description=ST-Ctrl 手机与 VPS 酒馆双向同步服务
+Documentation=https://github.com/tueyk/ST-Ctrl
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/stctrl-sync
+Environment=STCTRL_STATE_DIR=/home/ubuntu/stctrl-sync-state
+# 只监听回环。服务的自检也会拒绝非回环地址，这里是第一道。
+ExecStart=/usr/bin/python3 /home/ubuntu/stctrl-sync/run.py --host 127.0.0.1 --port 8090
+Restart=on-failure
+RestartSec=3
+
+# 令牌与基线在状态目录，只允许属主访问
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

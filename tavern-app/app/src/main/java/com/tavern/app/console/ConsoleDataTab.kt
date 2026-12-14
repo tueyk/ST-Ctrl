@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -187,6 +188,18 @@ fun ConsoleDataTab(
                 icon = Icons.Outlined.CleaningServices,
                 title = "清除缓存",
                 onClick = { onNavigate("cache") }
+            )
+        }
+
+        // 2026-12-14：云同步（代码与注释里仍写 VPS 与手机，界面只写云端与本地，
+        // 规矩见 com.tavern.app.sync.SyncGlossary）。管的是数据，和备份同一类，所以放这一页。
+        SectionLabel("云端")
+        ListGroup {
+            ListRow(
+                icon = Icons.Outlined.Sync,
+                title = "云同步",
+                subtitle = "开始游戏前获取，结束后上传",
+                onClick = { onNavigate("sync") }
             )
         }
     }
