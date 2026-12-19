@@ -82,6 +82,20 @@ def is_in_scope(key: str) -> bool:
     return key.startswith(IN_SCOPE_PREFIXES)
 
 
+def is_sync_key(key: str) -> bool:
+    """同步快照/恢复/写入能接受的文件键：唯一入口，fail-closed。
+
+    要求：键本身安全、属于 data/ 或 ext/（root/config.yaml 永不在同步范围）、
+    且没有命中同步排除判据（含密钥红线）。快照采集、快照恢复和 PUT /file
+    都先过这里，不依赖后续 realpath 兜底来放行原本不该出现的键。
+    """
+    if not is_safe_key(key):
+        return False
+    if not (key.startswith(PREFIX_DATA) or key.startswith(PREFIX_EXT)):
+        return False
+    return not is_excluded(key)
+
+
 def is_excluded(key: str) -> bool:
     """明确不同步的东西：密钥、备份残留、归档、运行时目录。
 
@@ -98,10 +112,11 @@ def is_excluded(key: str) -> bool:
     name = key.rsplit("/", 1)[-1]
     lower = name.lower()
 
-    # 红线：SillyTavern 的 API Key 存在 data/secrets.json。
-    # 2026-12-14 实测发现它被扫进了清单——两端都必须挡住，
-    # 否则「以 VPS 为准」会拿 VPS 的 key 盖掉手机上的 key。
-    if lower == "secrets.json":
+    # 红线：酒馆与 App 能确认的密钥文件，文件名大小写不敏感。
+    #   secrets.json
+    #   memory-enhancement.json（记忆增强扩展的 API Key）
+    # 与 App 侧 SyncPaths 的 A 类敏感判据保持同一名单。
+    if lower in ("secrets.json", "memory-enhancement.json"):
         return True
 
     # 2026-12-14 实测后剔除 config.yaml：两端语义不同，同步会破坏启动。
@@ -122,10 +137,16 @@ def is_excluded(key: str) -> bool:
 
     if lower.endswith(".bak") or ".bak-" in lower or lower.endswith(".tmp"):
         return True
-    parts = key.split("/")
-    if "_archive" in parts:
-        return True
+
+    # 目录名按统一不区分大小写判断（App 侧 Bootstrap/SyncPaths 同样处理）。
+    parts = [p.lower() for p in key.split("/")]
     if "backups" in parts:
+        # backups/ 下的 secrets_migration_* 属于 A 类敏感文件；整个 backups/
+        # 本来就在同步排除里，这一条是显式兜底（即使目录改名或大小写变化）。
+        if "backups" in parts[: -1] and lower.startswith("secrets_migration_"):
+            return True
+        return True
+    if "_archive" in parts:
         return True
     if any(p in ("_cache", "_errors", "_storage", "_webpack", "_uploads") for p in parts):
         return True
