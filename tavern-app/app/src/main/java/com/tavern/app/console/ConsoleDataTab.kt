@@ -198,6 +198,7 @@ fun ConsoleDataTab(
             ListRow(
                 icon = Icons.Outlined.Sync,
                 title = "云同步",
+                subtitle = "开始游戏前获取，结束后上传",
                 onClick = { onNavigate("sync") }
             )
         }

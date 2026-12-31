@@ -1,8 +1,6 @@
 package com.tavern.app.sync
 
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.Path
 import java.security.MessageDigest
 
 /**
@@ -19,8 +17,38 @@ import java.security.MessageDigest
  */
 object SyncScanner {
 
-    /** 与服务端 paths.is_excluded 保持一致的排除判据；名单已收口到 SyncExclusions。 */
-    fun isExcluded(key: String): Boolean = SyncExclusions.isExcluded(key)
+    private val RUNTIME_DIRS = setOf("_cache", "_errors", "_storage", "_webpack", "_uploads")
+
+    /** 与服务端 paths.is_excluded 保持一致的排除判据。 */
+    fun isExcluded(key: String): Boolean {
+        val name = key.substringAfterLast('/').lowercase()
+
+        // 红线：API Key 存在 data/secrets.json，两端都不许传。
+        // 危晓 2026-12-12 裁定，手机端自己填一次；2026-12-14 实测发现它被扫进了清单。
+        if (name == "secrets.json") return true
+
+        // 2026-12-14 实测后剔除 config.yaml：VPS 那份是容器配置（listen=true、
+        // basicAuthMode=true、含 password），手机这份是 listen=false 由 wrapper 内部起服务。
+        // 覆盖过去手机端会要求登录、参数对不上，直接违反「不破坏启动」。
+        if (key == SyncPaths.keyOfConfig()) return true
+
+        // 目录占位，不是内容
+        if (name == ".gitkeep") return true
+
+        // 2026-12-14 加：下载/上传用的临时文件。进程被杀或断线时会残留
+        // （SyncClient 写的是 <目标>.partial），若扫进清单就会被当成正常文件，
+        // 还可能被反向传到云端去。必须排除。
+        if (name.endsWith(".partial")) return true
+
+        if (name.endsWith(".bak") || name.endsWith(".tmp")) return true
+        if (".bak-" in name) return true
+        val parts = key.split('/')
+        if ("_archive" in parts) return true
+        if ("backups" in parts) return true
+        if (parts.any { it in RUNTIME_DIRS }) return true
+        if (name in setOf("content.log", "access.log", "heartbeat.json")) return true
+        return false
+    }
 
     /**
      * 扫描四类根，返回逻辑键 → 条目。
@@ -38,22 +66,15 @@ object SyncScanner {
             File(filesDir, libraryDir),
         )
         for (root in roots) {
-            val rootPath = root.toPath()
-            // 不跟随文件/目录符号链接与 Windows junction：链接目录整个跳过。
-            if (SyncPathSafety.isLinkLike(rootPath)) continue
-            val attrs = try { SyncPathSafety.lstat(rootPath) } catch (_: Exception) { null }
-            if (attrs == null || !attrs.isDirectory) continue
-            walk(rootPath, filesDir, libraryDir, withSha, out)
+            if (!root.isDirectory) continue
+            walk(root, filesDir, libraryDir, withSha, out)
         }
         // config.yaml 单独处理：它在 core 根下，不属于上面三个目录。
         // 2026-12-14 修：这一支原来没过 isExcluded，所以 config.yaml 明明已判定不同步，
         // 界面上仍显示「核心配置 只在手机」。排除判据只能有一处，统一走 isExcluded。
         // （服务端 store.iter_files 是同一个毛病，同日一起修的。）
         val config = File(filesDir, SyncPaths.APP_CORE_REL + "/config.yaml")
-        val configPath = config.toPath()
-        if (!SyncPathSafety.isLinkLike(configPath) &&
-            SyncPathSafety.lstat(configPath)?.isRegularFile == true
-        ) {
+        if (config.isFile) {
             val key = SyncPaths.keyFromApp(filesDir, libraryDir, config.absolutePath)
             if (key != null && !isExcluded(key)) out[key] = entryFor(config, key, withSha)
         }
@@ -61,28 +82,20 @@ object SyncScanner {
     }
 
     private fun walk(
-        dir: Path,
+        dir: File,
         filesDir: String,
         libraryDir: String,
         withSha: Boolean,
         out: MutableMap<String, SyncEntry>,
     ) {
-        val children = try {
-            Files.newDirectoryStream(dir).use { it.toList() }
-        } catch (_: Exception) {
-            return
-        }
-        for (child in children.sortedBy { it.fileName.toString() }) {
-            // 符号链接 / junction：无论指向文件还是目录，一律跳过、不跟随、不算哈希。
-            if (SyncPathSafety.isLinkLike(child)) continue
-            val attrs = try { SyncPathSafety.lstat(child) } catch (_: Exception) { null } ?: continue
-            val childFile = child.toFile()
-            val key = SyncPaths.keyFromApp(filesDir, libraryDir, childFile.absolutePath) ?: continue
+        val children = dir.listFiles() ?: return
+        for (child in children.sortedBy { it.name }) {
+            val key = SyncPaths.keyFromApp(filesDir, libraryDir, child.absolutePath) ?: continue
             if (isExcluded(key)) continue
-            if (attrs.isDirectory) {
+            if (child.isDirectory) {
                 walk(child, filesDir, libraryDir, withSha, out)
-            } else if (attrs.isRegularFile) {
-                out[key] = entryFor(childFile, key, withSha)
+            } else if (child.isFile) {
+                out[key] = entryFor(child, key, withSha)
             }
         }
     }

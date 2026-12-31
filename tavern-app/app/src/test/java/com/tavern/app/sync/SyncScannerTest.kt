@@ -4,12 +4,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.LinkOption
 
 /**
  * 扫描的排除规则。
@@ -41,25 +38,6 @@ class SyncScannerTest {
         val f = File(filesDir, rel)
         f.parentFile?.mkdirs()
         f.writeText(body)
-    }
-
-    private fun createDirLink(link: File, target: File): Boolean {
-        try {
-            Files.createSymbolicLink(link.toPath(), target.toPath().toAbsolutePath())
-            if (Files.exists(link.toPath(), LinkOption.NOFOLLOW_LINKS)) return true
-        } catch (_: Exception) {
-        }
-        if (System.getProperty("os.name").lowercase().contains("win")) {
-            return try {
-                val p = ProcessBuilder("cmd", "/c", "mklink", "/J", link.absolutePath, target.absolutePath)
-                    .redirectErrorStream(true).start()
-                p.inputStream.use { it.readBytes() }
-                p.waitFor() == 0 && Files.exists(link.toPath(), LinkOption.NOFOLLOW_LINKS)
-            } catch (_: Exception) {
-                false
-            }
-        }
-        return false
     }
 
     @Test
@@ -106,42 +84,5 @@ class SyncScannerTest {
         val out = SyncScanner.scan(filesDir.absolutePath, libraryDir)
 
         assertEquals(setOf("data/chats/a.jsonl"), out.keys)
-    }
-
-    @Test
-    fun directoryJunctionOrSymlinkIsNotFollowed() {
-        write("core/data/default-user/normal.txt", "ok\n")
-        write("core/public/scripts/extensions/third-party/foo/index.js", "ok\n")
-        val outside = File(filesDir, "outside").apply { mkdirs() }
-        File(outside, "secret.txt").writeText("secret\n")
-        val linkInData = File(filesDir, "core/data/default-user/linked")
-        val linkInExt = File(filesDir, "core/public/scripts/extensions/third-party/linked-ext")
-        assumeTrue("当前环境无法创建目录符号链接/junction", createDirLink(linkInData, outside))
-        assumeTrue("当前环境无法创建扩展目录链接", createDirLink(linkInExt, outside))
-
-        val out = SyncScanner.scan(filesDir.absolutePath, libraryDir, withSha = true)
-
-        assertEquals(setOf("data/normal.txt", "ext/foo/index.js"), out.keys)
-        assertFalse("链接目标里的文件不能被扫进清单", out.containsKey("data/linked/secret.txt"))
-        assertFalse("扩展链接目标里的文件不能被扫进清单", out.containsKey("ext/linked-ext/secret.txt"))
-    }
-
-    @Test
-    fun fileSymlinkIsNotScanned() {
-        write("core/data/default-user/normal.txt", "ok\n")
-        val outside = File(filesDir, "outside.txt").apply { writeText("secret\n") }
-        val link = File(filesDir, "core/data/default-user/link.txt")
-        val created = try {
-            Files.createSymbolicLink(link.toPath(), outside.toPath().toAbsolutePath())
-            Files.exists(link.toPath(), LinkOption.NOFOLLOW_LINKS)
-        } catch (_: Exception) {
-            false
-        }
-        assumeTrue("当前环境无法创建文件符号链接", created)
-
-        val out = SyncScanner.scan(filesDir.absolutePath, libraryDir, withSha = true)
-
-        assertEquals(setOf("data/normal.txt"), out.keys)
-        assertFalse("文件符号链接不能出现在清单里", out.containsKey("data/link.txt"))
     }
 }

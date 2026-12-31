@@ -550,7 +550,8 @@ class BackupManager(private val context: Context) {
             .trimStart('/')
         val parts = rel.split("/")
         val name = parts.last().lowercase(java.util.Locale.US)
-        if (com.tavern.app.sync.SyncExclusions.isSensitiveName(name)) return true
+        if (name == "secrets.json") return true
+        if (name == "memory-enhancement.json") return true
         if (name.startsWith("secrets_migration_") && parts.getOrNull(parts.size - 2) == "backups") return true
         return false
     }

@@ -79,34 +79,6 @@ class SyncPlannerTest {
     }
 
     @Test
-    fun bothChangedToSameContentIsConvergedNotConflict() {
-        val base = mapOf("data/a.jsonl" to e("data/a.jsonl", size = 10, mtime = 1_000_000, sha = "a".repeat(64)))
-        val local = listOf(e("data/a.jsonl", size = 12, mtime = 2_000_000, sha = "b".repeat(64)))
-        val remote = listOf(e("data/a.jsonl", size = 12, mtime = 3_000_000, sha = "B".repeat(64)))
-
-        val plan = SyncPlanner.plan(base, local, remote, initialSyncDone = true)
-
-        assertTrue("两端内容相同（大小写不敏感）不应报冲突", plan.conflicts.isEmpty())
-        assertTrue(plan.toPull.isEmpty())
-        assertTrue(plan.toPush.isEmpty())
-        assertEquals(listOf("data/a.jsonl"), plan.converged.map { it.key })
-        assertFalse(plan.mustAskUser)
-        assertFalse(plan.hasWork)
-    }
-
-    @Test
-    fun missingHashStillConflictsEvenWhenSizeMatches() {
-        val base = mapOf("data/a.jsonl" to e("data/a.jsonl", size = 10, mtime = 1_000_000, sha = "a".repeat(64)))
-        val local = listOf(e("data/a.jsonl", size = 12, mtime = 2_000_000, sha = "b".repeat(64)))
-        val remote = listOf(e("data/a.jsonl", size = 12, mtime = 3_000_000, sha = null))
-
-        val plan = SyncPlanner.plan(base, local, remote, initialSyncDone = true)
-
-        assertEquals(1, plan.conflicts.size)
-        assertTrue(plan.converged.isEmpty())
-    }
-
-    @Test
     fun conflictDoesNotGuessWhichSideWins() {
         val base = mapOf("data/a" to e("data/a", mtime = 1_000_000))
         val local = listOf(e("data/a", mtime = 2_000_000))

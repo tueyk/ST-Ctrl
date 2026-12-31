@@ -38,11 +38,6 @@ data class SyncPlan(
     val toPush: List<SyncEntry> = emptyList(),
     /** 两端都改过，停下来问人。 */
     val conflicts: List<SyncConflict> = emptyList(),
-    /**
-     * 两端内容完全一致、但都偏离旧基线的条目（例如回滚后基线过期）。
-     * 它们不是冲突：调用方只需把两端共同的新状态补回基线，不需要传文件。
-     */
-    val converged: List<SyncEntry> = emptyList(),
     /** 一边存在、另一边没有，且基线里也没记录过。 */
     val untracked: List<SyncUntracked> = emptyList(),
     /** 双端都未变，跳过。数量用来给用户一个「没什么可做」的直观数字。 */
@@ -150,7 +145,6 @@ object SyncPlanner {
         val toPull = mutableListOf<SyncEntry>()
         val toPush = mutableListOf<SyncEntry>()
         val conflicts = mutableListOf<SyncConflict>()
-        val converged = mutableListOf<SyncEntry>()
         val untracked = mutableListOf<SyncUntracked>()
         var unchanged = 0
 
@@ -180,7 +174,6 @@ object SyncPlanner {
                 !localChanged && !remoteChanged -> unchanged++
                 !localChanged && remoteChanged -> toPull += rem
                 localChanged && !remoteChanged -> toPush += loc
-                sameContent(loc, rem) -> converged += rem
                 else -> {
                     // 2026-12-14：冲突有用户决定时按决定走，没决定才留给界面问人。
                     when (conflictResolutions[key]) {
@@ -205,18 +198,10 @@ object SyncPlanner {
             toPull = toPull.sortedBy { it.key },
             toPush = toPush.sortedBy { it.key },
             conflicts = conflicts.sortedBy { it.key },
-            converged = converged.sortedBy { it.key },
             untracked = untracked.sortedBy { it.key },
             unchanged = unchanged,
         )
     }
-
-    /** 两端都有哈希且内容完全相同；缺哈希时不能凭大小或时间认作已一致。 */
-    fun sameContent(a: SyncEntry, b: SyncEntry): Boolean =
-        a.size == b.size &&
-            a.sha256 != null &&
-            b.sha256 != null &&
-            a.sha256.equals(b.sha256, ignoreCase = true)
 
     /**
      * 首次同步的计划。

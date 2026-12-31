@@ -49,8 +49,9 @@ class SyncStore(private val file: File) {
     }
 
     fun load(): Baseline {
-        val root = loadRoot() ?: return Baseline.EMPTY
+        if (!file.isFile) return Baseline.EMPTY
         return try {
+            val root = JSONObject(file.readText())
             val arr = root.optJSONArray("entries") ?: JSONArray()
             val map = LinkedHashMap<String, SyncEntry>()
             for (i in 0 until arr.length()) {
@@ -86,35 +87,18 @@ class SyncStore(private val file: File) {
         }
     }
 
-    /** 原样读取基线 JSON；快照/回滚要保存完整字段时用。 */
-    fun loadRoot(): JSONObject? {
-        if (!file.isFile) return null
-        return try {
-            JSONObject(file.readText())
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    /** 原样写基线 JSON（快照回滚用），整份原子替换。 */
-    fun saveRoot(root: JSONObject) {
-        SyncAtomicJson.write(file, root)
-    }
-
     /**
      * 原子写：先写 .tmp 再改名，避免中途崩溃留下半截基线。
      *
      * @param initialSyncDone  首次全量同步是否已完成。分批写入时保持原值，
      *                         全部批次成功后才由执行器置 true。
      * @param pendingDirection 首次同步进行中的方向；传 null 表示保持原值。
-     * @param lastSyncedUtc    只在两端内容已一致、仅补基线时传原值；普通同步默认取当前时刻。
      */
     fun saveBaseline(
         entries: Map<String, SyncEntry>,
         direction: String = "",
         initialSyncDone: Boolean? = null,
         pendingDirection: String? = null,
-        lastSyncedUtc: Long? = null,
     ) {
         // 未显式指定的字段沿用磁盘上的现值，避免分批写入时把标志冲掉。
         val prev = if (initialSyncDone == null || pendingDirection == null) load() else null
@@ -130,12 +114,17 @@ class SyncStore(private val file: File) {
         }
         val root = JSONObject()
         root.put("entries", arr)
-        root.put("lastSyncedUtc", lastSyncedUtc ?: System.currentTimeMillis())
+        root.put("lastSyncedUtc", System.currentTimeMillis())
         root.put("lastDirection", direction)
         root.put("initialSyncDone", initialSyncDone ?: prev?.initialSyncDone ?: false)
         root.put("pendingDirection", pendingDirection ?: prev?.pendingDirection ?: "")
 
-        SyncAtomicJson.write(file, root)
+        val tmp = File(file.absolutePath + ".tmp")
+        tmp.writeText(root.toString())
+        if (!tmp.renameTo(file)) {
+            tmp.copyTo(file, overwrite = true)
+            tmp.delete()
+        }
     }
 
     fun clear() {
