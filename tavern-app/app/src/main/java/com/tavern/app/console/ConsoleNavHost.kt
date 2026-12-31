@@ -98,7 +98,6 @@ private val SubPageParent = mapOf(
     // belongs to that tab: pointing it at settings made Back land on a tab the
     // reader had never opened.
     "cache" to "data",
-    "sync" to "data",
     "update" to "settings",
     "access" to "home",
     "settings_optimize" to "settings",
@@ -652,14 +651,6 @@ fun ConsoleNavHost(
                 }
                 composable("cache") {
                     ClearCacheScreen(viewModel = viewModel, onBack = { navController.popOrHome() })
-                }
-                // 2026-12-14：与 VPS 同步。角色卡仓库目录名由 CharacterLibrary 的常量给出，
-                // 同步要读写它，所以从同一处取，不另写一个字面量。
-                composable("sync") {
-                    SyncScreen(
-                        onBack = { navController.popOrHome() },
-                        libraryDir = com.tavern.app.console.pages.CHARACTER_LIBRARY_DIR,
-                    )
                 }
                 composable("files") {
                     FileManagerScreen(onBack = { navController.popOrHome() })
