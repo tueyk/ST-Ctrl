@@ -278,8 +278,10 @@ object CoreUpdater {
             // A package packed by this project already carries the patches of its own build.
             // Re-applying the current manifest on top of a different generation produced both
             // kinds of damage: an anchor that no longer exists, and a second copy of a
-            // declaration that was already there.
-            if (packageAlreadyPatched(original)) continue
+            // declaration that was already there. Fork additions that must still be applied to
+            // such a package opt in explicitly with applyToPatched; everything else keeps the
+            // original skip-all behaviour.
+            if (packageAlreadyPatched(original) && !patch.optBoolean("applyToPatched", false)) continue
             if (
                 original.contains(new)
                 || original.contains(new.replace("\n", "\r\n"))
