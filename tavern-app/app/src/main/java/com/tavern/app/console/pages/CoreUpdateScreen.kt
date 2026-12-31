@@ -758,24 +758,22 @@ fun CoreUpdateScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            // 2026-12-14：应用更新入口隐藏。原按钮会打开上游作者的 release 页并下载官方
-            // APK，装上去会整份覆盖本机版本、丢掉本项目改动。只隐藏按钮，后端逻辑保留。
-            // SoftActionButton(
-            //     text = if (isCheckingApp) "检查中…" else "检查 App 更新",
-            //     onClick = { checkAppUpdate() },
-            //     enabled = !isCheckingApp,
-            //     modifier = Modifier.fillMaxWidth()
-            // )
+            SoftActionButton(
+                text = if (isCheckingApp) "检查中…" else "检查 App 更新",
+                onClick = { checkAppUpdate() },
+                enabled = !isCheckingApp,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             // App version dropdown
-            // SoftActionButton(
-            //     text = if (showAppVersionList) "收起版本列表" else "选择 App 版本",
-            //     onClick = {
-            //         showAppVersionList = !showAppVersionList
-            //         if (showAppVersionList && allAppVersions == null && !isLoadingAppVersions) loadAppVersions()
-            //     },
-            //     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-            // )
+            SoftActionButton(
+                text = if (showAppVersionList) "收起版本列表" else "选择 App 版本",
+                onClick = {
+                    showAppVersionList = !showAppVersionList
+                    if (showAppVersionList && allAppVersions == null && !isLoadingAppVersions) loadAppVersions()
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            )
 
             AnimatedVisibility(
                 visible = showAppVersionList,

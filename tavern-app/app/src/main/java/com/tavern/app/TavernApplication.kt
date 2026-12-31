@@ -53,10 +53,7 @@ class TavernApplication : Application() {
                     com.tavern.app.console.memory.MemoryEmbedding.prepare(this)
                 }, "memory-embed-warm").apply { isDaemon = true }.start()
             }
-            // 2026-12-14：自动检查更新停用（危晓裁定）。该检查轮询上游作者仓库并弹出
-            // 新版本提示，入口指向上游官方 APK，装上会覆盖本机版本、丢掉本项目改动。
-            // PeriodicUpdateChecker 本身保留，仅不再启动。
-            // com.tavern.app.update.PeriodicUpdateChecker.initialize(this)
+            com.tavern.app.update.PeriodicUpdateChecker.initialize(this)
         }
         initHeuristics()
     }
